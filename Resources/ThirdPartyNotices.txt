@@ -7,7 +7,8 @@ https://huggingface.co/TelegramMessenger/TinyASR
 Revision 0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239
 Apache License 2.0. See TinyASR-LICENSE.txt.
 Files bundled for offline inference are zh.tzf, en-ru-uk.tzf, tinylid.bin and tinypar.tpar.
-Model files are decompressed without modifying the model data. Runtime code is unchanged.
+Model files are decompressed without modifying the model data.
+TinyType adjusted the ARM panel output offset calculation in src/kernels.rs to avoid unsigned underflow.
 TinyType updated the unit test fixture path in src/tinypar.rs to use the local model directory.
 
 The TinyASR model card credits YODAS v3 (ESPnet, CC BY 3.0) as the primary training data.

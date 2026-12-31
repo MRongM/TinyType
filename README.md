@@ -62,7 +62,7 @@ TINYTYPE_TEST_APP="$PWD/build/TinyType.app" ./scripts/test.sh -c release
 
 - `Sources/TinyType/` 包含菜单栏、设置、快捷键、录音、状态提示和输入。
 - `Sources/DictationKit/` 包含会话管理、目标核对、快捷键校验、音频格式与本地推理。
-- `Vendor/tinyasr/` 保留上游原始 Rust 源码和 C 接口，`Sources/CTinyASR/` 提供 Swift 桥接。
+- `Vendor/tinyasr/` 包含上游 Rust 源码和 C 接口，调整了 ARM 分块索引计算和测试模型路径。`Sources/CTinyASR/` 提供 Swift 桥接。
 - `Tests/` 覆盖单键、组合键和冲突、按键切换、取消、输入目标保护、隔离剪贴板、语音识别和结果弹框。
 
 真机验收时先在空白文本框中完成一次听写，确认自动粘贴且只出现一次。再在没有输入框时完成一次听写，分别测试按 Esc 和点击复制。测试微信时可在文件传输助手的输入区检查草稿，确认文字只出现一次且没有自动发送。最后测试按住右 Option 使用组合键，确认不会触发录音。
