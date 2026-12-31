@@ -9,7 +9,17 @@ trap 'rm -rf "$stage"' EXIT
 app="$stage/TinyType.app"
 resources="$app/Contents/Resources"
 mkdir -p "$app/Contents/MacOS" "$resources/Models"
-install -m 755 "$product" "$app/Contents/MacOS/TinyType"
+executable="$app/Contents/MacOS/TinyType"
+install -m 755 "$product" "$executable"
+# 移除链接器留下的本地对象路径，最后统一签名。
+if codesign -d "$executable" 2>/dev/null; then
+    codesign --remove-signature "$executable"
+fi
+xcrun strip -S "$executable"
+if LC_ALL=C grep -aFq -e "$HOME/" -e "$(pwd -P)/" -e "$sysroot/" "$executable"; then
+    echo "可执行文件中仍有本地构建路径，停止打包" >&2
+    exit 1
+fi
 cp Resources/Info.plist "$app/Contents/"
 if [[ -n "${TINYTYPE_BUNDLE_ID:-}" ]]; then
     plutil -replace CFBundleIdentifier -string "$TINYTYPE_BUNDLE_ID" "$app/Contents/Info.plist"
