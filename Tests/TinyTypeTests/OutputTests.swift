@@ -5,6 +5,18 @@ import XCTest
 
 final class OutputTests: XCTestCase {
     @MainActor
+    func testDroppedPasteCannotReportThatTextWasInserted() async {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let editor = location()
+        let input = TextInput(current: { .editable(editor) }, pasteboard: { board }, makePaste: { _ in {} })
+        let controller = DictationController(input: input)
+        controller.presentResult("测试", at: .editable(editor))
+        XCTAssertEqual(controller.hud.mode, .notice("已复制 · 已请求粘贴", symbol: "doc.on.clipboard", warning: false))
+        XCTAssertEqual(board.string(forType: .string), "测试")
+    }
+
+    @MainActor
     func testNoCursorOffersCopyAndEscapeDiscardsWithoutChangingClipboard() async throws {
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }
@@ -60,7 +72,7 @@ final class OutputTests: XCTestCase {
             return { pastes.append(board.string(forType: .string) ?? "") }
         })
         let text = "试试这段文字。\nA second line."
-        XCTAssertEqual(input.deliver(text, to: .editable(editor)), .pasted)
+        XCTAssertEqual(input.deliver(text, to: .editable(editor)), .pasteRequested)
         XCTAssertEqual(pastes, [text])
         XCTAssertEqual(board.string(forType: .string), text)
     }

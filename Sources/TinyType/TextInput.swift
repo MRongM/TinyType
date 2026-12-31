@@ -6,29 +6,49 @@ import DictationKit
 struct TextInput {
     struct Field: Equatable {
         let element: AXUIElement
-        static func == (lhs: Self, rhs: Self) -> Bool { CFEqual(lhs.element, rhs.element) }
+        var menu: WeChatPaste?
+        static func == (lhs: Self, rhs: Self) -> Bool {
+            CFEqual(lhs.element, rhs.element) && lhs.menu?.activity == rhs.menu?.activity
+        }
     }
     typealias Location = InputLocation<Field>
     enum Focus { case secure, unavailable, editable(Location) }
-    enum Delivery { case pasted, offerCopy }
+    enum Delivery { case pasteRequested, copiedOnly, offerCopy }
 
     var current: () -> Focus = TextInput.systemFocus
     var pasteboard: () -> NSPasteboard = { .general }
     var makePaste: (Location) -> (() -> Void)? = TextInput.pasteCommand
+    var pressMenu: (AXUIElement) -> AXError = { AXUIElementPerformAction($0, kAXPressAction as CFString) }
 
     /// 停止听写时确定目的地。推理结束后先复核光标，再接触剪贴板。
     func deliver(_ text: String, to target: Focus) -> Delivery {
         guard !text.isEmpty, case let .editable(original) = target,
               case let .editable(now) = current(),
-              original.permitsTyping(at: now, secure: false),
-              let paste = makePaste(now), copy(text) else { return .offerCopy }
+              original.permitsTyping(at: now, secure: IsSecureEventInputEnabled()),
+              let paste = makePaste(now) else { return .offerCopy }
+        let board = pasteboard()
+        guard write(text, to: board) else { return .offerCopy }
+        if let menu = now.field.menu {
+            let revision = board.changeCount
+            // 超时也可能已执行，只有明确不支持菜单操作才退回按键。
+            switch pressMenu(menu.item) {
+            case .success: return .pasteRequested
+            case .actionUnsupported, .notImplemented:
+                guard case let .editable(latest) = current(), latest == now,
+                      board.changeCount == revision, !IsSecureEventInputEnabled() else { return .copiedOnly }
+            default: return .copiedOnly
+            }
+        }
         paste()
-        return .pasted
+        return .pasteRequested
     }
 
     @discardableResult
     func copy(_ text: String) -> Bool {
-        let board = pasteboard()
+        write(text, to: pasteboard())
+    }
+
+    private func write(_ text: String, to board: NSPasteboard) -> Bool {
         board.prepareForNewContents(with: .currentHostOnly)
         return board.setString(text, forType: .string)
     }
@@ -36,6 +56,7 @@ struct TextInput {
     private static func pasteCommand(_ location: Location) -> (() -> Void)? {
         guard AXIsProcessTrusted(), !IsSecureEventInputEnabled(),
               NSWorkspace.shared.frontmostApplication?.processIdentifier == location.process,
+              location.field.menu.map({ $0.activity == WeChatPaste.activityCount }) ?? true,
               let source = CGEventSource(stateID: .privateState),
               let down = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_V), keyDown: true),
               let up = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_V), keyDown: false)
@@ -55,8 +76,12 @@ struct TextInput {
               app.processIdentifier != getpid() else { return .unavailable }
         let process = AXUIElementCreateApplication(app.processIdentifier)
         AXUIElementSetMessagingTimeout(process, 0.25)
-        guard let raw = attribute(process, kAXFocusedUIElementAttribute),
-              CFGetTypeID(raw) == AXUIElementGetTypeID() else { return .unavailable }
+        var focused: CFTypeRef?
+        let status = AXUIElementCopyAttributeValue(process, kAXFocusedUIElementAttribute as CFString, &focused)
+        guard status == .success, let raw = focused, CFGetTypeID(raw) == AXUIElementGetTypeID() else {
+            return WeChatPaste.target(in: process, id: app.bundleIdentifier, pid: app.processIdentifier,
+                                      focusError: status, activity: WeChatPaste.activityCount, read: attribute)
+        }
         let element = raw as! AXUIElement
         AXUIElementSetMessagingTimeout(element, 0.25)
         let role = attribute(element, kAXRoleAttribute) as? String

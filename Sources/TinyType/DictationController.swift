@@ -255,7 +255,8 @@ final class DictationController: ObservableObject {
         guard session.phase == .idle, !result.isEmpty else { return }
         remember(result)
         switch input.deliver(result, to: destination) {
-        case .pasted: hud.notice("已复制并粘贴", symbol: "checkmark")
+        case .pasteRequested: hud.notice("已复制 · 已请求粘贴", symbol: "doc.on.clipboard")
+        case .copiedOnly: hud.notice("已复制 · 未确认粘贴", symbol: "doc.on.clipboard", warning: true)
         case .offerCopy:
             hud.canEscape = keys?.enableEscape(true) == true
             hud.show(.result(result, copyFailed: false))
